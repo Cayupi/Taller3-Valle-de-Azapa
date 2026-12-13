@@ -54,29 +54,44 @@ def hablar(i, accion, cuerpo):
 # ------------------------------------------------------------------ bitacora y WebSocket
 def registrar(evento):
     """Agrega un evento a la bitacora y lo difunde. evento es un dict con al menos 'tipo' y 'op'."""
-    # 1. Dentro de CERROJO: sube SEQ en 1 (global) y arma entrada = dict(evento, seq=SEQ, t=time.time()).
-    # 2. Llama a anotar(entrada).
-    # 3. Escribela como UNA linea JSON en RUTA_BIT (modo 'a'), haz flush() y os.fsync(...) para que
-    # quede en disco aunque el proceso muera de inmediato.
-    # 4. Agregala a EVENTOS y llama a difundir(entrada) (todo dentro del mismo CERROJO).
-    # 5. Devuelve la entrada.
-    raise NotImplementedError('TODO: completa esta funcion')
+    global SEQ
+    with CERROJO:
+        SEQ += 1
+        entrada = dict(evento, seq=SEQ, t=time.time())
+        anotar(entrada)
+        os.makedirs(os.path.dirname(RUTA_BIT), exist_ok=True)
+        with open(RUTA_BIT, 'a', encoding='utf-8') as f:
+            f.write(json.dumps(entrada, ensure_ascii=False) + '\n')
+            f.flush()
+            os.fsync(f.fileno())
+        EVENTOS.append(entrada)
+        difundir(entrada)
+        return entrada
 
 
 def difundir(entrada):
     """Manda el evento a todas las pantallas conectadas por WebSocket."""
-    # Recorre app.conexiones() y envia entrada a cada una con conexion.enviar(entrada).
-    raise NotImplementedError('TODO: completa esta funcion')
+    for conexion in app.conexiones():
+        conexion.enviar(entrada)
 
 
 def al_conectar(conexion):
     """Se llama cuando una pantalla se conecta a /ws.  conexion.consulta trae lo que vaya despues del ?"""
-    # Dentro de CERROJO:
-    # a) Envia {'tipo': 'estado', 'seq': SEQ, 'sagas': [resumen(s) para cada saga en SAGAS]}.
-    # b) Si la URL trae ?desde=N (conexion.consulta.get('desde')), envia ademas cada evento de
-    # EVENTOS con seq > N, en orden: asi una pantalla que se cayo se pone al dia sin repetir nada.
-    raise NotImplementedError('TODO: completa esta funcion')
-
+    with CERROJO:
+        conexion.enviar({
+            'tipo': 'estado',
+            'seq': SEQ,
+            'sagas': [resumen(s) for s in SAGAS.values()]
+        })
+        desde = conexion.consulta.get('desde')
+        if desde is not None:
+            try:
+                n = int(desde)
+                for ev in EVENTOS:
+                    if ev['seq'] > n:
+                        conexion.enviar(ev)
+            except ValueError:
+                pass
 
 # ------------------------------------------------------------------ la saga
 def llamar_paso(s, n, accion):
