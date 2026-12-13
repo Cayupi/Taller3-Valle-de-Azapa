@@ -134,7 +134,6 @@ def notificar(op, recursos):
     Respuesta:  200 {'estado': 'NOTIFICADO'}"""
     # Dentro de con_bloqueos(['op:' + op], ...): guarda la operacion como NOTIFICADO (conserva sus
     # recursos) y responde 200 {'estado': 'NOTIFICADO'}. Si ya estaba NOTIFICADO no cambia nada.
-    raise NotImplementedError('TODO: completa esta funcion')
 
     def notificar_con_lock():
         operacion = almacen.leer_op(op)
