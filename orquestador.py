@@ -54,16 +54,21 @@ def hablar(i, accion, cuerpo):
 # ------------------------------------------------------------------ bitacora y WebSocket
 def registrar(evento):
     """Agrega un evento a la bitacora y lo difunde. evento es un dict con al menos 'tipo' y 'op'."""
+    # Usa CERROJO para garantizar orden estricto entre disco, memoria y WebSocket
     global SEQ
     with CERROJO:
+        # Incrementa el numero de secuencia global y arma el evento con marca de tiempo
         SEQ += 1
         entrada = dict(evento, seq=SEQ, t=time.time())
         anotar(entrada)
+        # Crea el directorio de datos si no existe y escribe el evento en formato JSONL
         os.makedirs(os.path.dirname(RUTA_BIT), exist_ok=True)
         with open(RUTA_BIT, 'a', encoding='utf-8') as f:
             f.write(json.dumps(entrada, ensure_ascii=False) + '\n')
+            # flush() y os.fsync() aseguran persistencia real en disco ante caidas abruptas (os._exit)
             f.flush()
             os.fsync(f.fileno())
+        # Guarda el evento en memoria y lo transmite en tiempo real a todas las pantallas conectadas
         EVENTOS.append(entrada)
         difundir(entrada)
         return entrada
@@ -71,18 +76,22 @@ def registrar(evento):
 
 def difundir(entrada):
     """Manda el evento a todas las pantallas conectadas por WebSocket."""
+    # Recorre las conexiones WebSocket abiertas y envia el evento serializado
     for conexion in app.conexiones():
         conexion.enviar(entrada)
 
 
 def al_conectar(conexion):
     """Se llama cuando una pantalla se conecta a /ws.  conexion.consulta trae lo que vaya despues del ?"""
+    # Se ejecuta bajo CERROJO para evitar perder eventos nuevos mientras la pantalla se sincroniza
     with CERROJO:
+        # Envia el estado inicial con el resumen de todas las sagas actuales
         conexion.enviar({
             'tipo': 'estado',
             'seq': SEQ,
             'sagas': [resumen(s) for s in SAGAS.values()]
         })
+        # Si el cliente reconecto enviando desde=N, reenvia solo los eventos posteriores a N en orden
         desde = conexion.consulta.get('desde')
         if desde is not None:
             try:
@@ -91,6 +100,7 @@ def al_conectar(conexion):
                     if ev['seq'] > n:
                         conexion.enviar(ev)
             except ValueError:
+                # Ignora parametros 'desde' no numericos sin cortar la conexion
                 pass
 
 # ------------------------------------------------------------------ la saga
@@ -105,7 +115,7 @@ def llamar_paso(s, n, accion):
     
     # Llama con hablar(i, accion, cuerpo).
     try:
-        codigo, _ = hablar(i, accion, cuerpo)
++        codigo, _ = hablar(i, accion, cuerpo)
     
     # ServicioNoDisponible -> 'SIN_RESPUESTA'.
     except ServicioNoDisponible:
