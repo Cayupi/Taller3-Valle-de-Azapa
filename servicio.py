@@ -34,13 +34,16 @@ def reservar(op, recursos):
         # Si la operación ya existe, se repite el estado
         operacion = almacen.leer_op(op)
         if operacion:
-            match operacion["estado"]:
-                case "RESERVADO", "EMITIDO", "NOTIFICADO":
-                    return 200, { "estado": operacion["estado"] }
-                case "LIBERADO":
-                    return error(409, "op_liberada", "Operación " + op + " ya fue liberada.")
-                case "RECHAZADO":
-                    return error(409, "sin_cupo", "Operacion " + op + " no tiene cupo.")
+            if operacion["estado"] == "RESERVADO"\
+                    or operacion["estado"] == "EMITIDO"\
+                    or operacion["estado"] == "NOTIFICADO":
+                return 200, { "estado": operacion["estado"] }
+
+            elif operacion["estado"] == "LIBERADO":
+                return error(409, "op_liberada", "Operación " + op + " ya fue liberada.")
+
+            elif operacion["estado"] == "RECHAZADO":
+                return error(409, "sin_cupo", "Operacion " + op + " no tiene cupo.")
 
         cupos = []
         # Si no existe, lee el cupo de cada recurso
@@ -79,24 +82,24 @@ def liberar(op, recursos):
         # Revisar si la operación existe
         operacion = almacen.leer_op(op)
         if operacion:
-            match operacion["estado"]:
-                # Suma 1 a cada recurso y guarda liberado
-                case "RESERVADO":
-                    for recurso in recursos:
-                        cupo = almacen.leer_cupo(recurso, S["capacidad"]) + 1
-                        almacen.guardar_cupo(cupo)
-                        almacen.guardar_op(op, { "estado": "LIBERADO", "recursos": recursos })
+            # Suma 1 a cada recurso y guarda liberado
+            if operacion["estado"] == "RESERVADO":
 
-                    return 200, { "estado": "LIBERADO" }
+                for recurso in recursos:
+                    cupo = almacen.leer_cupo(recurso, S["capacidad"]) + 1
+                    almacen.guardar_cupo(cupo)
+                    almacen.guardar_op(op, { "estado": "LIBERADO", "recursos": recursos })
 
-                # Solo responde 200
-                case "LIBERADO", "RECHAZADO":
-                    return 200, { "estado": operacion["estado"] }
+                return 200, { "estado": "LIBERADO" }
 
-                # 409 No compensable
-                case "EMITIDO", "NOTIFICADO":
-                    return error(409, "no_compensable", "Operación "\
-                                 + op + " no puede compensarse: " + operacion["estado"])
+            # Solo responde 200
+            elif operacion["estado"] == "LIBERADO" or operacion["estado"] == "RECHAZADO":
+                return 200, { "estado": operacion["estado"] }
+
+            # 409 No compensable
+            elif operacion["estado"] == "EMITIDO" or operacion["estado"] == "NOTIFICADO":
+                return error(409, "no_compensable", "Operación "\
+                         + op + " no puede compensarse: " + operacion["estado"])
 
         # Si no existe la operación, se guarda liberado
         almacen.guardar_op(op, { "estado": "LIBERADO", "recursos": recursos })
@@ -116,15 +119,18 @@ def emitir(op, recursos):
         # Si la operación existe
         operacion = almacen.leer_op(op)
         if operacion:
-            match operacion["estado"]:
-                case "LIBERADA":
-                    return error(409, "op_liberada", "Operación " + op + " ya fue liberada")
-                case "EMITIDO", "NOTIFICADO":
-                    return 200, { "estado": "EMIITDO" }
+
+            # Operación ya liberada
+            if operacion["estado"] == "LIBERADA":
+                return error(409, "op_liberada", "Operación " + op + " ya fue liberada")
+
+            # Operación
+            elif operacion["estado"] == "EMITIDO" or operacion["estado"] == "NOTIFICADO":
+                return 200, { "estado": "EMITIDO" }
 
         # Si no, se guarda como EMITIDO
         almacen.guardar_op(op, { "estado": "EMITIDO", "recursos": recursos })
-        return 200, { "estado": "EMIITDO" }
+        return 200, { "estado": "EMITIDO" }
 
     con_bloqueos([op], emitir_con_lock)
 
