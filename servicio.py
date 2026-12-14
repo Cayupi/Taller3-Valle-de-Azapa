@@ -123,7 +123,7 @@ def emitir(op, recursos):
         if operacion:
 
             # Operación ya liberada
-            if operacion["estado"] == "LIBERADA":
+            if operacion["estado"] == "LIBERADO":
                 return error(409, "op_liberada", "Operación " + op + " ya fue liberada")
 
             # Operación
@@ -134,7 +134,7 @@ def emitir(op, recursos):
         almacen.guardar_op(op, { "estado": "EMITIDO", "recursos": recursos })
         return 200, { "estado": "EMITIDO" }
 
-    con_bloqueos([op], emitir_con_lock)
+    return con_bloqueos([op], emitir_con_lock)
 
 
 def notificar(op, recursos):
@@ -150,7 +150,7 @@ def notificar(op, recursos):
 
         return 200, { "estado": "NOTIFICADO" }
 
-    con_bloqueos([op], notificar_con_lock)
+    return con_bloqueos([op], notificar_con_lock)
 
 # ------------------------------------------------------------------ lo de abajo ya viene resuelto
 def _registrar(accion, funcion):
