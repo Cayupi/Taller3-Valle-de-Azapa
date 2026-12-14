@@ -115,7 +115,7 @@ def llamar_paso(s, n, accion):
     
     # Llama con hablar(i, accion, cuerpo).
     try:
-+        codigo, _ = hablar(i, accion, cuerpo)
+        codigo, _ = hablar(i, accion, cuerpo)
     
     # ServicioNoDisponible -> 'SIN_RESPUESTA'.
     except ServicioNoDisponible:
@@ -192,7 +192,7 @@ def correr_saga(s):
             return
     
     # FASE 2 (compensacion):
-    else:
+    if s['fallo'] is not None:
         # desde el paso fallado hacia atras,
         for n in range(s['fallo'], -1, -1):
             # los pasos que estan OK
@@ -203,27 +203,26 @@ def correr_saga(s):
             
             if not debe_compensar:
                 continue
-        
-        # compensa (accion = pasos[n]['compensa'])
-        pasos = CFG['pasos']
-        accion = pasos[n]['compensa']
 
-        # Cada compensacion se reintenta
-        for intento in range(CFG['reintentos_comp']):
+            # compensa (accion = pasos[n]['compensa'])
+            accion = CFG['pasos'][n]['compensa']
 
-            # DAR PASO
-            resultado = llamar_paso(s, n, accion)
+            # Cada compensacion se reintenta
+            for intento in range(CFG['reintentos_comp']):
 
-            # hasta 'OK';
-            if resultado == 'OK':
-                # luego marca 'COMPENSADO' y registra 'comp_ok'.
-                s['pasos'][n]['estado'] = 'COMPENSADO'
-                registrar({'tipo': 'comp_ok', 'op': s['op'], 'paso': n})
-                break
-            
-            # (CFG['reintentos_comp'], con espera)
-            if intento + 1 < CFG['reintentos_comp']:
-                time.sleep(CFG['espera_reintento'])
+                # DAR PASO
+                resultado = llamar_paso(s, n, accion)
+
+                # hasta 'OK';
+                if resultado == 'OK':
+                    # luego marca 'COMPENSADO' y registra 'comp_ok'.
+                    s['pasos'][n]['estado'] = 'COMPENSADO'
+                    registrar({'tipo': 'comp_ok', 'op': s['op'], 'paso': n})
+                    break
+
+                # (CFG['reintentos_comp'], con espera)
+                if intento + 1 < CFG['reintentos_comp']:
+                    time.sleep(CFG['espera_reintento'])
 
     # Estado final: RECHAZADA si fallo el paso 0, COMPENSADA en otro caso.
     s['estado'] = 'RECHAZADA' if s['fallo'] == 0 else 'COMPENSADA'
