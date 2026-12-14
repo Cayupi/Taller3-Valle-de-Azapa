@@ -33,6 +33,7 @@ def reservar(op, recursos):
     def reservar_con_lock():
         # Si la operación ya existe, se repite el estado
         operacion = almacen.leer_op(op)
+        print(operacion)
         if operacion:
             if operacion["estado"] == "RESERVADO"\
                     or operacion["estado"] == "EMITIDO"\
@@ -64,6 +65,7 @@ def reservar(op, recursos):
         for i in range(len(recursos)):
             almacen.guardar_cupo(recursos[i], cupos[i])
 
+        almacen.guardar_op(op, { "estado": "RESERVADO", "recursos": recursos })
         return 200, { "estado": "RESERVADO" }
 
     return con_bloqueos([op] + recursos, reservar_con_lock)
@@ -87,9 +89,9 @@ def liberar(op, recursos):
 
                 for recurso in recursos:
                     cupo = almacen.leer_cupo(recurso, S["capacidad"]) + 1
-                    almacen.guardar_cupo(cupo)
-                    almacen.guardar_op(op, { "estado": "LIBERADO", "recursos": recursos })
+                    almacen.guardar_cupo(recurso, cupo)
 
+                almacen.guardar_op(op, { "estado": "LIBERADO", "recursos": recursos })
                 return 200, { "estado": "LIBERADO" }
 
             # Solo responde 200

@@ -112,11 +112,11 @@ def llamar_paso(s, n, accion):
 
     # El cuerpo es {CAMPO_OP: s['op'], CAMPO_REC: [s['recursos'][min(n, 2)]]}.
     cuerpo = {CAMPO_OP: s['op'], CAMPO_REC: [s['recursos'][min(n,2)]]}
-    
+
     # Llama con hablar(i, accion, cuerpo).
     try:
         codigo, _ = hablar(i, accion, cuerpo)
-    
+
     # ServicioNoDisponible -> 'SIN_RESPUESTA'.
     except ServicioNoDisponible:
         return 'SIN_RESPUESTA'
@@ -128,10 +128,10 @@ def llamar_paso(s, n, accion):
 def correr_saga(s):
     """Lleva la saga hasta un estado final. Tambien sirve para RETOMAR una saga a medias (ver recuperar):
     no repitas los pasos que ya estan OK, y si ya hay un fallo registrado (s['fallo']) sigue con la compensacion."""
-    
+
     # Reprocesar sagas ya finalizadas
     if s['estado'] != 'EN_CURSO': return
-    
+
     # FASE 1 (solo si s['fallo'] es None):
     if s['fallo'] is None:
 
@@ -148,11 +148,11 @@ def correr_saga(s):
             # Intentos: el último paso (reintentable) hasta CFG['reintentos_final'] veces
             intentos = CFG['reintentos_final'] if paso.get('reintentable') else 1
             for intento in range(intentos):
-                
+
                 # Antes de cada paso registra {'tipo': 'paso_intento', ...}
                 registrar({'tipo': 'paso_intento', 'op': s['op'], 'paso': n,
                         'nombre': paso['nombre'], 'accion': accion, 'intento': intento + 1})
-                
+
                 # DAR PASO
                 resultado = llamar_paso(s, n, accion)
 
@@ -166,7 +166,7 @@ def correr_saga(s):
 
                 if intento + 1 < intentos:
                     # con time.sleep(CFG['espera_reintento']);
-                    time.sleep(CFG['espera_reintento'])                     
+                    time.sleep(CFG['espera_reintento'])
 
             # Si falla un paso reintentable: estado COMPLETADA_SIN_NOTIFICAR y termina.
             if resultado != 'OK' and paso.get('reintentable'):
@@ -184,13 +184,13 @@ def correr_saga(s):
                             'paso': n, 'motivo': s['motivo'], 'incierto': s['incierto']})
                 # y pasa a la fase 2.
                 break
-        
+
         # Si todos dan OK: estado COMPLETADA.
         else:
             s['estado'] = 'COMPLETADA'
             registrar({'tipo': 'fin', 'op': s['op'], 'estado': s['estado']})
             return
-    
+
     # FASE 2 (compensacion):
     if s['fallo'] is not None:
         # desde el paso fallado hacia atras,
@@ -200,7 +200,7 @@ def correr_saga(s):
 
             # y tambien el fallado si s['incierto'].
             debe_compensar = debe_compensar or (n == s['fallo'] and s['incierto'])
-            
+
             if not debe_compensar:
                 continue
 
@@ -226,7 +226,7 @@ def correr_saga(s):
 
     # Estado final: RECHAZADA si fallo el paso 0, COMPENSADA en otro caso.
     s['estado'] = 'RECHAZADA' if s['fallo'] == 0 else 'COMPENSADA'
-    
+
     # AL TERMINAR: s['estado'] = el estado final y registra {'tipo': 'fin', 'op': ..., 'estado': ...}.
     registrar({'tipo': 'fin', 'op': s['op'], 'estado': s['estado']})
 
@@ -245,7 +245,7 @@ def recuperar():
 
         # 1. Si no existe RUTA_BIT no hay nada que hacer. Si existe,...
         with open(RUTA_BIT, 'r', encoding='utf-8') as bitacora:
-            
+
             # lee cada linea
             for linea in bitacora:
                 try:
@@ -264,7 +264,7 @@ def recuperar():
                 op = entrada.get('op')
 
                 # 2. Reconstruye cada saga siguiendo los eventos:
-                
+
                 # 'inicio' (usa nueva_saga con 'solicitante', 'recursos')
                 if tipo == 'inicio':
                     s = nueva_saga(op, entrada.get('solicitante'), entrada.get('recursos'))
@@ -273,29 +273,29 @@ def recuperar():
                     continue
 
                 s = SAGAS[op]
-                
+
                 # 'paso_ok' -> paso OK,
                 if tipo == 'paso_ok':
                     n = entrada.get('paso')
                     if isinstance(n, int) and 0 <= n < len(s['pasos']):
                         s['pasos'][n]['estado'] = 'OK'
-                
+
                 # 'paso_fallo' -> paso FALLO
                 elif tipo == 'paso_fallo':
                     n = entrada.get('paso')
-                    # y s['fallo'], s['incierto'], s['motivo'] 
+                    # y s['fallo'], s['incierto'], s['motivo']
                     if isinstance(n, int) and 0 <= n < len(s['pasos']):
                         s['pasos'][n]['estado'] = 'FALLO'
                         s['fallo'] = n
                         s['incierto'] = entrada.get('incierto', False)
                         s['motivo'] = entrada.get('motivo')
-                
+
                 # 'comp_ok' -> paso COMPENSADO,
                 elif tipo == 'comp_ok':
                     n = entrada.get('paso')
                     if isinstance(n, int) and 0 <= n < len(s['pasos']):
                         s['pasos'][n]['estado'] = 'COMPENSADO'
-                
+
                 # 'fin' -> s['estado'].
                 elif tipo == 'fin':
                     s['estado'] = entrada.get('estado', s['estado'])
